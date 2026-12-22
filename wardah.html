@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <title>باقة ورد رقمية - بكسل متراص</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #050507;
+      overflow: hidden;
+      font-family: "Georgia", "Times New Roman", serif;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    const grid = 4; // حجم البكسل (أصغر وأكثر تراصاً)
+    const cells = [];
+
+    const flowerPalette = [
+      [255, 77, 109],   // أحمر وردي
+      [255, 179, 198],  // وردي فاتح
+      [199, 125, 255],  // بنفسجي
+      [255, 209, 102],  // أصفر ذهبي
+      [255, 143, 163],  // مرجاني
+      [248, 249, 250]   // أبيض
+    ];
+
+    const flowerCenters = [
+      { x: -72, y: -115, r: 36, p: 0 },
+      { x: 0,   y: -135, r: 40, p: 1 },
+      { x: 74,  y: -112, r: 36, p: 2 },
+      { x: -102, y: -74, r: 32, p: 3 },
+      { x: -34, y: -82,  r: 36, p: 4 },
+      { x: 36,  y: -80,  r: 36, p: 5 },
+      { x: 104, y: -70,  r: 32, p: 0 },
+      { x: -55, y: -44,  r: 30, p: 1 },
+      { x: 0,   y: -40,  r: 34, p: 2 },
+      { x: 58,  y: -42,  r: 30, p: 3 }
+    ];
+
+    // خريطة لمنع تكرار نفس الخلية وترك فراغات عشوائية
+    const occupied = new Set();
+    function addCell(x, y, rgb, kind = "bouquet", phase = 0) {
+      const gx = Math.floor(x / grid) * grid;
+      const gy = Math.floor(y / grid) * grid;
+      const key = `${kind}:${gx},${gy}`;
+      if (occupied.has(key)) return;
+      occupied.add(key);
+      cells.push({ x: gx, y: gy, rgb, kind, phase });
+    }
+
+    // 1) جسم الباقة المتراص بالكامل
+    const minY = -168;
+    const maxY = 134;
+    for (let y = minY; y <= maxY; y += grid) {
+      const q = (maxY - y) / (maxY - minY); // 0 أسفل، 1 أعلى
+      const baseHalf = 22 + Math.pow(q, 0.68) * 188;
+      const dome = q > 0.76 ? Math.sin(((1 - q) / 0.24) * Math.PI * 0.5) : 1;
+      const halfWidth = baseHalf * (0.55 + 0.45 * dome);
+
+      for (let x = -halfWidth; x <= halfWidth; x += grid) {
+        const u = x / Math.max(1, halfWidth);
+        const fold = Math.sin(u * Math.PI * 4.5 + q * 3.8) * 10 * q;
+        const px = x + fold;
+
+        if (q > 0.93 && Math.abs(u) > 0.82) continue;
+
+        const shade = 0.58 + 0.34 * q - 0.16 * Math.abs(u) + 0.08 * Math.cos(u * 10 + q * 9);
+        let rgb = [
+          Math.min(255, Math.round(165 + shade * 85)),
+          Math.min(255, Math.round(115 + shade * 105)),
+          Math.min(255, Math.round(145 + shade * 95))
+        ];
+
+        // ورد ملون داخل الجزء العلوي
+        if (q > 0.32 && q < 0.95) {
+          for (const fc of flowerCenters) {
+            const dx = px - fc.x;
+            const dy = y - fc.y;
+            const dist = Math.hypot(dx, dy);
+            const petalWave = 1 + 0.22 * Math.cos(Math.atan2(dy, dx) * 6);
+            if (dist < fc.r * petalWave) {
+              const fRgb = flowerPalette[fc.p];
+              const mix = dist < fc.r * 0.35 ? 0.94 : 0.78;
+              rgb = [
+                Math.round(rgb[0] * (1 - mix) + fRgb[0] * mix),
+                Math.round(rgb[1] * (1 - mix) + fRgb[1] * mix),
+                Math.round(rgb[2] * (1 - mix) + fRgb[2] * mix)
+              ];
+              break;
+            }
+          }
+        }
+
+        // لمسة زرقاء خفيفة في الأعلى جهة اليمين
+        if (q > 0.78 && px > 28 && Math.random() < 0.26) {
+          rgb = [135, 200, 255];
+        }
+
+        addCell(px, y, rgb, "bouquet", (px + y) * 0.02);
+      }
+    }
+
+    // 2) الشريطة والفيونكة البيضاء المتراصة
+    for (let y = 80; y <= 106; y += grid) {
+      for (let x = -44; x <= 44; x += grid) {
+        addCell(x, y, [240, 234, 245], "ribbon");
+      }
+    }
+    for (let t = 0; t <= 1; t += 0.02) {
+      const bxL = -12 - t * 62;
+      const byL = 92 + Math.sin(t * Math.PI) * 14 - t * 28;
+      for (let oy = -8; oy <= 8; oy += grid) {
+        for (let ox = -8; ox <= 8; ox += grid) {
+          addCell(bxL + ox, byL + oy, [250, 247, 254], "ribbon");
+        }
+      }
+
+      const bxR = 10 + t * 54;
+      const byR = 96 + Math.sin(t * Math.PI) * 12 + t * 24;
+      for (let oy = -8; oy <= 8; oy += grid) {
+        for (let ox = -8; ox <= 8; ox += grid) {
+          addCell(bxR + ox, byR + oy, [228, 220, 236], "ribbon");
+        }
+      }
+    }
+
+    // 3) جزيئات متطايرة متراصة نسبياً
+    const sparks = Array.from({ length: 220 }, () => ({
+      x: 24 + Math.random() * 200,
+      y: -235 + Math.random() * 145,
+      vx: 0.45 + Math.random() * 0.5,
+      vy: -0.35 - Math.random() * 0.45,
+      rgb: Math.random() > 0.35 ? [130, 205, 255] : [255, 212, 230]
+    }));
+
+    let t = 0;
+    function draw() {
+      t += 0.014;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w * 0.5;
+      const bouquetY = h * 0.44;
+
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, w, h);
+
+      const swayX = Math.sin(t * 0.9) * 85;
+      const tilt = Math.sin(t * 0.9) * 0.14;
+
+      // النص تحت الباقة
+      const textY = h * 0.80;
+      ctx.font = "italic 600 44px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      // 1) النص الأساسي: I hate you
+      ctx.fillStyle = "rgba(215, 205, 214, 0.58)";
+      ctx.fillText("I hate you", cx, textY);
+
+      // 2) ظل الباقة المتحرك اللي يغير النص إلى I love you
+      const shadowX = cx + swayX;
+      const shadowW = 135;
+
+      const grad = ctx.createRadialGradient(shadowX, textY, 10, shadowX, textY, shadowW);
+      grad.addColorStop(0, "rgba(255, 143, 163, 0.25)");
+      grad.addColorStop(1, "rgba(255, 143, 163, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(shadowX, textY, shadowW, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(shadowX, textY, shadowW * 0.88, 36, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(cx - 240, textY - 40, 480, 80);
+
+      ctx.shadowColor = "rgba(255, 120, 155, 0.9)";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ff9ebb";
+      ctx.fillText("I love you", cx, textY);
+      ctx.restore();
+
+      // 3) رسم الباقة ببكسلات متراصة بدون فراغات
+      ctx.save();
+      ctx.translate(Math.floor(cx + swayX * 0.35), Math.floor(bouquetY));
+      ctx.rotate(tilt);
+
+      for (const c of cells) {
+        const breath = c.kind === "bouquet" ? Math.floor(Math.sin(t * 1.5 + c.phase) * 1.2) : 0;
+        ctx.fillStyle = `rgb(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]})`;
+        ctx.fillRect(c.x + breath, c.y, grid + 0.65, grid + 0.65);
+      }
+
+      // 4) الشرارات المتطايرة
+      for (const s of sparks) {
+        s.x += s.vx;
+        s.y += s.vy;
+        if (s.x > 290 || s.y < -310) {
+          s.x = 25 + Math.random() * 85;
+          s.y = -135 - Math.random() * 55;
+        }
+        const sx = Math.floor(s.x / grid) * grid;
+        const sy = Math.floor(s.y / grid) * grid;
+        ctx.fillStyle = `rgb(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]})`;
+        ctx.fillRect(sx, sy, grid + 0.4, grid + 0.4);
+      }
+
+      ctx.restore();
+
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>
